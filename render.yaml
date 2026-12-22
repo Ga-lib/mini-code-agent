@@ -12,4 +12,4 @@ services:
       - key: GITHUB_TOKEN
         sync: false
       - key: ALLOWED_REPOS
-        value: Ga-lib/mini-code-agent,Ga-lib/photo-semantic-search,Ga-lib/pipecat-voice-agent
+        value: Ga-lib/mini-code-agent
