@@ -7,7 +7,7 @@ from urllib.parse import quote
 import requests
 
 GITHUB = "https://api.github.com"
-MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
 MAX_FILE_BYTES = 120_000
 MAX_TOOL_ROUNDS = 4
