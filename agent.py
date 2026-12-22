@@ -33,10 +33,10 @@ TOOLS = [{
 
 def allowed_repo(repo):
     allowed = {x.strip().lower() for x in os.getenv("ALLOWED_REPOS", "").split(",") if x.strip()}
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo or ""):
+        raise ValueError("Invalid repository name.")
     if repo.lower() not in allowed:
         raise ValueError("Repository is not in ALLOWED_REPOS.")
-    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
-        raise ValueError("Invalid repository name.")
     return repo
 
 
@@ -108,6 +108,8 @@ def propose_edit(repo, path, content, reason):
 def apply_edit(repo, path, content, sha, message):
     if len(content.encode()) > MAX_FILE_BYTES:
         raise ValueError("File exceeds size limit.")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
+        raise ValueError("Invalid GitHub file version. Request a fresh proposal.")
     return gh_request("PUT", repo, path, json={"message": message[:120],
         "content": __import__("base64").b64encode(content.encode()).decode(),
         "sha": sha})
@@ -123,6 +125,19 @@ def execute_tool(name, args):
     raise ValueError("Tool not permitted.")
 
 
+def clean_history(history):
+    """Keep only complete plain-text turns; never replay orphaned tool-call messages."""
+    cleaned = []
+    for item in (history or [])[-12:]:
+        if not isinstance(item, dict) or item.get("role") not in ("user", "model"):
+            continue
+        parts = [{"text": p["text"][:4000]} for p in item.get("parts", [])
+                 if isinstance(p, dict) and isinstance(p.get("text"), str)]
+        if parts:
+            cleaned.append({"role": item["role"], "parts": parts})
+    return cleaned[-6:]
+
+
 def run_turn(message, history=None):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
@@ -131,7 +146,7 @@ def run_turn(message, history=None):
         "proposing edits. Never claim a change was committed. propose_edit only creates a reviewable "
         "proposal; a human must approve it with /apply. Never request secrets. Work only in ALLOWED_REPOS. "
         "Keep changes small and explain trade-offs. Do not invent file contents.")
-    contents = (history or [])[-8:] + [{"role": "user", "parts": [{"text": message[:8000]}]}]
+    contents = clean_history(history) + [{"role": "user", "parts": [{"text": message[:8000]}]}]
     pending = []
     for _ in range(MAX_TOOL_ROUNDS):
         payload = {"system_instruction": {"parts": [{"text": system}]},
@@ -145,7 +160,7 @@ def run_turn(message, history=None):
         if not calls:
             answer = " ".join(p.get("text", "") for p in candidate.get("parts", []))
             return {"reply": answer or "No text response returned.", "proposals": pending,
-                    "history": contents[-8:]}
+                    "history": clean_history(contents)}
         results = []
         for call in calls:
             try:
@@ -159,4 +174,4 @@ def run_turn(message, history=None):
             results.append({"functionResponse": {"name": call["name"], "response": result}})
         contents.append({"role": "user", "parts": results})
     return {"reply": "I reached the tool-call limit. Please narrow the task.", "proposals": pending,
-            "history": contents[-8:]}
+            "history": clean_history(contents)}
