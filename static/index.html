@@ -1,25 +1,28 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CodePilot · GitHub coding agent</title><style>
+<meta name="theme-color" content="#0b1020"><title>CodePilot · GitHub coding agent</title><style>
 :root{color-scheme:dark;font:16px system-ui;background:#0b1020;color:#edf2ff}*{box-sizing:border-box}
-body{margin:0;max-width:920px;padding:24px 16px;margin:auto}.shell{border:1px solid #283451;border-radius:18px;background:#111a2e;padding:20px}
-h1{margin:0;font-size:28px}.muted{color:#98a8c5}.chat{min-height:260px;max-height:52vh;overflow:auto;padding:14px 0}
-.msg{padding:12px 14px;margin:10px 0;border-radius:12px;background:#1a2944;white-space:pre-wrap;overflow-wrap:anywhere}
-.user{background:#253657}.proposal{border:1px solid #c99b44;padding:14px;border-radius:12px;margin:12px 0}
+body{margin:0;max-width:1000px;padding:24px 16px;margin:auto}.shell{border:1px solid #283451;border-radius:18px;background:#111a2e;padding:clamp(16px,4vw,26px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{margin:0;font-size:28px}.muted,small{color:#98a8c5}.pill{border:1px solid #355078;padding:6px 10px;border-radius:99px;font-size:12px;color:#a9c8ff}
+.chat{min-height:260px;max-height:55vh;overflow:auto;padding:14px 0}.msg{padding:12px 14px;margin:10px 0;border-radius:12px;background:#1a2944;white-space:pre-wrap;overflow-wrap:anywhere}.user{background:#253657}
+.proposal{border:1px solid #c99b44;padding:14px;border-radius:12px;margin:12px 0;background:#211d18}.proposal pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;background:#0b1020;padding:12px;border-radius:8px}
 textarea,input,button{font:inherit;border-radius:10px;border:1px solid #3b4c6c;background:#0c1426;color:inherit;padding:12px;width:100%}
-textarea{min-height:100px;resize:vertical}button{cursor:pointer;background:#8ab4ff;color:#071226;font-weight:700;margin-top:10px}
-small{color:#9eacc4}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}
-</style></head><body><div class="shell"><h1>⌘ CodePilot</h1><p class="muted">A permissioned coding agent for your GitHub repositories.</p>
-<input id="password" type="password" autocomplete="current-password" placeholder="App password (set in hosting secrets)" />
-<input id="repo" placeholder="owner/repository (must be allowlisted)" value="">
-<div id="chat" class="chat"><div class="msg">Tell me what to inspect or change. I can list/read files and prepare edits for your approval.</div></div>
-<textarea id="prompt" placeholder="e.g. Inspect the API and propose a safer input validator…"></textarea>
-<button id="send">Send to agent</button><p><small>Edits are proposals until you explicitly approve them. No shell access. Your password is used only in requests and is not saved.</small></p></div>
+textarea{min-height:110px;resize:vertical}button{cursor:pointer;background:#8ab4ff;color:#071226;font-weight:700;margin-top:10px}button:disabled{opacity:.55;cursor:wait}
+.secondary{background:#253657;color:#edf2ff}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}.composer{display:grid;gap:8px}
+@media(max-width:600px){.fields{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}}
+</style></head><body><main class="shell"><header><div><h1>⌘ CodePilot</h1><p class="muted">A permissioned coding agent for your GitHub repositories.</p></div><span class="pill">HUMAN-APPROVED COMMITS</span></header>
+<div class="fields"><input id="password" type="password" autocomplete="current-password" placeholder="App password (server secret)" /><input id="repo" autocomplete="off" placeholder="owner/repository" value="Ga-lib/mini-code-agent"></div>
+<div id="chat" class="chat" aria-live="polite"><div class="msg">Tell me what to inspect or change. I can list and read files, then prepare edits for your review.</div></div>
+<div class="composer"><textarea id="prompt" placeholder="e.g. Inspect the API and propose safer input validation…"></textarea><button id="send">Send to agent</button><button id="clear" class="secondary" type="button">Clear conversation</button></div>
+<p><small>Edits remain proposals until you explicitly approve them. No shell access. Your password is not stored by this page.</small></p></main>
 <script>
-const chat=document.querySelector('#chat');let history=[];
-function add(text,cls='msg'){const d=document.createElement('div');d.className=cls;d.textContent=text;chat.append(d);chat.scrollTop=chat.scrollHeight;}
-document.querySelector('#send').onclick=async()=>{const message=document.querySelector('#prompt').value.trim(),repo=document.querySelector('#repo').value.trim(),password=document.querySelector('#password').value;if(!message||!repo||!password){add('Enter your app password, target repository and instruction.');return;}
-document.querySelector('#send').disabled=true;add(message,'msg user');document.querySelector('#prompt').value='';
-try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-App-Password':password},body:JSON.stringify({message:'Target repository: '+repo+'. '+message,history})});const data=await r.json();if(!r.ok)throw Error(data.detail||'Request failed');add(data.reply||'');history=data.history||[];
-(data.proposals||[]).forEach(p=>{const box=document.createElement('section');box.className='proposal';const title=document.createElement('b');title.textContent='Proposed edit: '+p.path;const why=document.createElement('p');why.textContent=p.reason;const pre=document.createElement('pre');pre.textContent=p.after;const btn=document.createElement('button');btn.textContent='Approve and commit this edit';btn.onclick=async()=>{btn.disabled=true;try{const a=await fetch('/api/apply',{method:'POST',headers:{'Content-Type':'application/json','X-App-Password':password},body:JSON.stringify({repo:p.repo,path:p.path,content:p.content,sha:p.sha,message:'CodePilot: '+p.reason})});const out=await a.json();if(!a.ok)throw Error(out.detail);btn.textContent='Committed';add('Committed '+p.path+' · '+(out.commit||''));}catch(e){btn.disabled=false;add('Commit failed: '+e.message);}};box.append(title,why,pre,btn);chat.append(box);});}catch(e){add('Error: '+e.message);}finally{document.querySelector('#send').disabled=false;}};
+const chat=document.querySelector('#chat'),send=document.querySelector('#send');let history=[];
+function add(text,cls='msg'){const d=document.createElement('div');d.className=cls;d.textContent=text;chat.append(d);chat.scrollTop=chat.scrollHeight;return d;}
+function auth(){return {'Content-Type':'application/json','X-App-Password':document.querySelector('#password').value};}
+async function submit(){const message=document.querySelector('#prompt').value.trim(),repo=document.querySelector('#repo').value.trim(),password=document.querySelector('#password').value;if(!message||!repo||!password){add('Enter your app password, target repository and instruction.');return;}
+send.disabled=true;add(message,'msg user');document.querySelector('#prompt').value='';
+try{const r=await fetch('/api/chat',{method:'POST',headers:auth(),body:JSON.stringify({message:'Target repository: '+repo+'. '+message,history})});const data=await r.json();if(!r.ok)throw Error(data.detail||'Request failed');add(data.reply||'No response text returned.');history=data.history||[];
+(data.proposals||[]).forEach(p=>{const box=document.createElement('section');box.className='proposal';const title=document.createElement('b');title.textContent='Proposed edit: '+p.path;const why=document.createElement('p');why.textContent=p.reason;const pre=document.createElement('pre');pre.textContent=p.after;const btn=document.createElement('button');btn.textContent='Approve and commit this edit';btn.onclick=async()=>{if(!confirm('Commit this replacement to '+p.repo+'/'+p.path+'?'))return;btn.disabled=true;try{const a=await fetch('/api/apply',{method:'POST',headers:auth(),body:JSON.stringify({repo:p.repo,path:p.path,content:p.content,sha:p.sha,message:'CodePilot: '+p.reason})});const out=await a.json();if(!a.ok)throw Error(out.detail||'Commit failed');btn.textContent='Committed ✓';add('Committed '+p.path+(out.commit?' · '+out.commit:''));}catch(e){btn.disabled=false;add('Commit failed: '+e.message);}};box.append(title,why,pre,btn);chat.append(box);});}catch(e){add('Error: '+e.message);}finally{send.disabled=false;}}
+send.onclick=submit;document.querySelector('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit();}});
+document.querySelector('#clear').onclick=()=>{history=[];chat.replaceChildren();add('Conversation cleared.');};
 </script></body></html>
