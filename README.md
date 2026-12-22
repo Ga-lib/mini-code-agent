@@ -2,21 +2,34 @@
 
 A small, permissioned coding agent that works against GitHub repositories through the GitHub REST API. It runs remotely; no local checkout or terminal is required.
 
-## Design
-- FastAPI service with a compact agent core (`agent.py`, kept under 400 lines).
-- Gemini API for planning and tool selection. The API key is optional until configured; use a provider account's genuinely free quota and disable paid billing.
-- GitHub App/PAT token is server-side only. Never expose it to browser JavaScript or commit it.
-- Tools: list files, read files, propose edits, apply approved edits. No shell execution, arbitrary network access, or automatic destructive changes.
-- Repository allowlist and path traversal protection.
+## Features
+- Lists repository files and reads text files.
+- Uses Gemini function calling to inspect a task and prepare a proposed file replacement.
+- Shows the proposed content for review. A human must click Approve and commit before any write occurs.
+- No shell execution, arbitrary network access, automatic deletion, or unreviewed commits.
+- agent.py is the compact agent core (under 400 lines).
 
-## Run remotely
-Deploy the API to a free-tier Python host that supports Docker. Set `GEMINI_API_KEY`, `GITHUB_TOKEN`, and `ALLOWED_REPOS` as host secrets. A free service may sleep when idle. The browser UI is served by the API.
+## Stack
+FastAPI, Python, Gemini API, GitHub REST API, Docker, Render free web service.
+
+## Deploy on Render (free prototype)
+1. Open Render and create a Web Service from this repository. Select the Docker runtime and Free instance.
+2. Set secrets: APP_PASSWORD, GEMINI_API_KEY, GITHUB_TOKEN.
+3. Set ALLOWED_REPOS to the comma-separated repositories you want this agent to access.
+4. Use a fine-grained GitHub token restricted to only those repositories with Contents read/write permission.
+5. Keep Gemini billing disabled; use only the account's free API quota. If the free quota is unavailable or exhausted, requests should fail rather than fall back to paid usage.
+
+The included render.yaml documents the service and required environment variables. Free Render services sleep after 15 minutes idle and cold-start on the next request.
 
 ## Security
-This is a portfolio prototype, not an unrestricted autonomous production agent. Review every proposed diff. Use a fine-grained GitHub token limited to the selected repositories and Contents read/write access. Rotate it if exposed.
+- Never commit API keys or GitHub tokens.
+- Set a strong, unique APP_PASSWORD; the UI sends it in a request header and does not save it.
+- Restrict ALLOWED_REPOS and GitHub token scope.
+- Review every diff. Treat model-generated edits as untrusted.
+- Public repositories can be read without a token, but writes still require your scoped token and explicit approval.
 
-## Development
-`pytest -q` runs the tests. `python -m app` starts the API locally for maintainers, but end users can use the deployed web URL.
+## Tests
+pytest -q checks path validation and repository allowlisting. GitHub Actions runs tests on pushes and pull requests.
 
 ## Status
-Initial repository scaffold. Deployment requires your hosting account's secret configuration; no paid service is assumed.
+Code scaffold pushed. Live use requires hosting secrets and a Render deployment. No live URL is claimed until verified.
