@@ -14,4 +14,5 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: python -m compileall -q .
-      - run: pytest -q
+      - run: test "$(wc -l < agent.py)" -lt 400
+      - run: PYTHONPATH=. pytest -q
