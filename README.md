@@ -4,6 +4,8 @@
 
 A small coding agent for GitHub repositories. It reads the code, proposes edits as a diff, and saves nothing until a person approves.
 
+**Live:** <https://codepilot-se23.onrender.com> (private, needs the app password; the first load can take a minute)
+
 ![CodePilot showing a conversation next to a two-file diff](docs/screenshot.png)
 
 ## How it works
