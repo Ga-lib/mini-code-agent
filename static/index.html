@@ -24,11 +24,15 @@
     <div>
       <h2>It proposes. You decide.</h2>
       <p>CodePilot reads your GitHub repository and prepares edits as a diff. Nothing is saved until you approve it.</p>
+      <div id="demo-offer" hidden>
+        <button type="button" id="try-demo">Try the demo</button>
+        <p class="fine">No password needed. It works on CodePilot's own code, and nothing can be saved. Your questions go to Google Gemini, so keep private matters out of them.</p>
+      </div>
       <form id="signin">
         <label for="password">App password</label>
         <div class="row">
           <input id="password" type="password" autocomplete="current-password" required>
-          <button type="submit">Sign in</button>
+          <button type="submit" class="quiet">Sign in</button>
         </div>
         <p id="gate-status" class="status" role="status"></p>
       </form>
@@ -39,6 +43,11 @@
   <main id="desk" class="desk" hidden>
     <section class="talk" aria-label="Conversation">
       <div id="log" class="log" role="log" tabindex="0" aria-label="Messages"></div>
+      <div id="ideas" class="ideas" hidden>
+        <button type="button" class="quiet">Explain how this app works</button>
+        <button type="button" class="quiet">Add a /version endpoint to the API</button>
+        <button type="button" class="quiet">Make one sentence in the README clearer</button>
+      </div>
       <form id="ask">
         <label for="prompt">What should change?</label>
         <textarea id="prompt" rows="3" maxlength="7900" placeholder="Read the API and add validation for empty names"></textarea>
@@ -53,6 +62,7 @@
       </div>
       <p id="empty" class="empty">No changes yet. When CodePilot proposes an edit, the full diff appears here.</p>
       <div id="files"></div>
+      <p id="demo-note" class="empty" hidden>In the full version you approve this diff, and CodePilot opens a pull request. The demo stops here.</p>
       <form id="approve" hidden>
         <label for="message">Commit message</label>
         <input id="message" maxlength="120" required>

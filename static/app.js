@@ -1,10 +1,13 @@
 const $ = (id) => document.getElementById(id);
 const START_TEXT = 'Pick a repository and describe a task. I will read the files first, then show you a diff.';
 
+const DEMO_TEXT = 'Ask about this repository or describe a change. I will read the files first, then show you a diff. Pick an idea below or write your own.';
+
 let password = '';
 let history = [];
 let proposals = [];
 let busy = false;
+let demo = false;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -51,6 +54,36 @@ function setBusy(value) {
 
 /* Sign in */
 
+api('/api/demo').then(({ repo }) => { $('demo-offer').hidden = !repo; }).catch(() => {});
+
+$('try-demo').addEventListener('click', async () => {
+  setStatus('gate-status', 'Opening the demo.');
+  try {
+    const { repo } = await api('/api/demo');
+    demo = true;
+    $('repo').replaceChildren(new Option(repo));
+    $('signout').textContent = 'Leave demo';
+    $('prompt').maxLength = 500;
+    openDesk();
+  } catch (error) {
+    setStatus('gate-status', error.message, true);
+  }
+});
+
+$('ideas').addEventListener('click', ({ target }) => {
+  if (target.tagName !== 'BUTTON' || busy) return;
+  $('prompt').value = target.textContent;
+  $('ask').requestSubmit();
+});
+
+function openDesk() {
+  setStatus('gate-status', '');
+  $('gate').hidden = true;
+  $('desk').hidden = $('tools').hidden = false;
+  resetChat();
+  $('prompt').focus();
+}
+
 $('signin').addEventListener('submit', async (event) => {
   event.preventDefault();
   password = $('password').value;
@@ -59,13 +92,9 @@ $('signin').addEventListener('submit', async (event) => {
     const config = await api('/api/config');
     $('repo').replaceChildren(...config.repos.map((repo) => new Option(repo)));
     $('password').value = '';
-    setStatus('gate-status', '');
-    $('gate').hidden = true;
-    $('desk').hidden = $('tools').hidden = false;
-    resetChat();
+    openDesk();
     if (config.missing.length) say(`The server still needs: ${config.missing.join(', ')}.`, 'error');
     if (!config.repos.length) say('ALLOWED_REPOS is empty on the server, so there is no repository to work on.', 'error');
-    $('prompt').focus();
   } catch (error) {
     password = '';
     setStatus('gate-status', error.message, true);
@@ -79,7 +108,8 @@ $('signout').addEventListener('click', () => location.reload());
 function resetChat() {
   history = [];
   $('log').replaceChildren();
-  say(START_TEXT);
+  say(demo ? DEMO_TEXT : START_TEXT);
+  $('ideas').hidden = !demo;
   setProposals([]);
   setStatus('review-status', '');
 }
@@ -112,11 +142,14 @@ $('ask').addEventListener('submit', async (event) => {
   setProposals([]);
   setStatus('review-status', '');
   say(message, 'user');
+  $('ideas').hidden = true;
   $('prompt').value = '';
   setBusy(true);
   const waiting = say('Reading the repository…');
   try {
-    const data = await api('/api/chat', { message, repo: $('repo').value, history });
+    const data = demo
+      ? await api('/api/demo/chat', { message, history: history.slice(-8) })
+      : await api('/api/chat', { message, repo: $('repo').value, history });
     waiting.remove();
     history = data.history;
     showSteps(data.steps);
@@ -164,6 +197,7 @@ function renderFile(proposal, index) {
   box.checked = true;
   box.dataset.index = index;
   box.addEventListener('change', refreshSave);
+  box.hidden = demo;
   label.append(box, proposal.path + (proposal.is_new ? ' (new)' : ''));
   head.append(label, element('span', 'plus', `+${proposal.additions}`), element('span', 'minus', `−${proposal.deletions}`));
   card.append(head);
@@ -181,14 +215,15 @@ function setProposals(next) {
   proposals = next;
   $('files').replaceChildren(...next.map(renderFile));
   $('empty').hidden = next.length > 0;
-  $('approve').hidden = !next.length;
+  $('approve').hidden = demo || !next.length;
+  $('demo-note').hidden = !demo || !next.length;
   $('message').value = next.length ? (next[0].reason || `Update ${next[0].path}`).slice(0, 120) : '';
   refreshSave();
 }
 
 function refreshSave() {
   const count = selected().length;
-  $('count').textContent = proposals.length ? `${count} of ${proposals.length} selected` : '';
+  $('count').textContent = proposals.length && !demo ? `${count} of ${proposals.length} selected` : '';
   $('save').disabled = busy || !count;
   $('save').textContent = mode() === 'commit' ? 'Commit changes' : 'Open pull request';
 }

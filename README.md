@@ -4,7 +4,7 @@
 
 A small coding agent for GitHub repositories. It reads the code, proposes edits as a diff, and saves nothing until a person approves.
 
-**Live:** <https://codepilot-se23.onrender.com> (private, needs the app password; the first load can take a minute)
+**Live:** <https://codepilot-se23.onrender.com> (press **Try the demo**, no password needed; the first load can take a minute)
 
 ![CodePilot showing a conversation next to a two-file diff](docs/screenshot.png)
 
@@ -20,6 +20,7 @@ A small coding agent for GitHub repositories. It reads the code, proposes edits 
 | `agent.py` | The Gemini tool loop and proposals. CI keeps it under 400 lines. |
 | `github_client.py` | GitHub REST calls, repository allowlist, path rules, atomic commits |
 | `security.py` | Password check and failed-attempt limit |
+| `demo.py` | Daily limits for the public demo |
 | `main.py` | FastAPI routes, response headers, request size limit |
 | `static/` | Interface in plain HTML, CSS and JavaScript |
 
@@ -35,6 +36,12 @@ A small coding agent for GitHub repositories. It reads the code, proposes edits 
 
 Text inside a repository can still try to mislead the model. Read every diff before you approve it.
 
+## Public demo
+
+Visitors can try CodePilot without a password. They ask about one public repository and see the proposed diff. The demo has no route that saves, so nothing they do can reach GitHub.
+
+To protect the free Gemini quota, each visitor gets 6 requests a day and everyone together gets `DEMO_DAILY_LIMIT`. The counts are kept in memory, so they start again when the server restarts or wakes up.
+
 ## Settings
 
 | Variable | Required | Notes |
@@ -43,6 +50,8 @@ Text inside a repository can still try to mislead the model. Read every diff bef
 | `GEMINI_API_KEY` | yes | From Google AI Studio. Keep billing off to stay on the free tier. |
 | `GITHUB_TOKEN` | yes | Fine-grained token for the allowed repositories only: **Contents** read/write and **Pull requests** read/write |
 | `ALLOWED_REPOS` | yes | Comma-separated `owner/repository` names |
+| `DEMO_REPO` | no | The repository for the demo. It must be public and in `ALLOWED_REPOS`. |
+| `DEMO_DAILY_LIMIT` | no | Demo requests per day for everyone. Default `0`, which turns the demo off. |
 | `GEMINI_MODEL` | no | Default `gemini-3.5-flash-lite` |
 | `GEMINI_THINKING_LEVEL` | no | Default `low`. Set it to an empty value for models without thinking levels. |
 

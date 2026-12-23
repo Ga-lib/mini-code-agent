@@ -4,19 +4,21 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+import demo
 from agent import DEFAULT_MODEL, MAX_MESSAGE, run_turn
 from github_client import MAX_FILE_BYTES, AgentError, allowed_repos, apply_edits
-from security import require_password
+from security import client_id, require_password
 
 logging.basicConfig(level=logging.INFO)
 
 STATIC = Path(__file__).parent / "static"
 MAX_BODY_BYTES = 1_500_000
+DEMO_ROUNDS = 6
 SECRETS = ("APP_PASSWORD", "GEMINI_API_KEY", "GITHUB_TOKEN")
 HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -28,13 +30,18 @@ HEADERS = {
     "Cache-Control": "no-store",
 }
 
-app = FastAPI(title="CodePilot", version="1.0.0", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="CodePilot", version="1.1.0", docs_url=None, redoc_url=None, openapi_url=None)
 
 
 class Turn(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_MESSAGE)
     repo: str = Field(min_length=3, max_length=200)
     history: list[dict] = Field(default_factory=list, max_length=20)
+
+
+class DemoTurn(BaseModel):
+    message: str = Field(min_length=1, max_length=500)
+    history: list[dict] = Field(default_factory=list, max_length=8)
 
 
 class ApprovedFile(BaseModel):
@@ -87,6 +94,28 @@ def chat(body: Turn):
 @app.post("/api/apply", dependencies=[Depends(require_password)])
 def apply(body: Approval):
     return apply_edits(body.repo, [f.model_dump() for f in body.files], body.message, body.mode)
+
+
+def demo_repo():
+    """The public repository that visitors may ask about, or None while the demo is off."""
+    repo = os.getenv("DEMO_REPO", "").strip()
+    return repo if repo in allowed_repos() and demo.demo_limit() else None
+
+
+@app.get("/api/demo")
+def demo_info():
+    return {"repo": demo_repo()}
+
+
+@app.post("/api/demo/chat")
+def demo_chat(body: DemoTurn, request: Request):
+    """Ask without a password. There is no demo route that saves, so nothing can reach GitHub."""
+    repo = demo_repo()
+    if not repo:
+        raise HTTPException(404, "The demo is not available.")
+    if problem := demo.counter.refuse(client_id(request)):
+        raise HTTPException(429, problem)
+    return run_turn(body.message, repo, body.history, DEMO_ROUNDS)
 
 
 @app.api_route("/", methods=["GET", "HEAD"])

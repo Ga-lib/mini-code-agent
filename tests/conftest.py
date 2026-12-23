@@ -1,5 +1,6 @@
 import pytest
 
+import demo
 import security
 
 REPO = "Ga-lib/mini-code-agent"
@@ -7,13 +8,14 @@ REPO = "Ga-lib/mini-code-agent"
 
 @pytest.fixture(autouse=True)
 def environment(monkeypatch):
-    for name in ("GEMINI_MODEL", "GEMINI_THINKING_LEVEL"):
+    for name in ("GEMINI_MODEL", "GEMINI_THINKING_LEVEL", "DEMO_REPO", "DEMO_DAILY_LIMIT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("APP_PASSWORD", "test-password")
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
     monkeypatch.setenv("GITHUB_TOKEN", "test-github-token")
     monkeypatch.setenv("ALLOWED_REPOS", f"{REPO}, Ga-lib/other")
     security._failures.clear()
+    demo.counter.reset()
 
 
 class FakeResponse:

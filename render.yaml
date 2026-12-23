@@ -14,3 +14,7 @@ services:
         sync: false
       - key: ALLOWED_REPOS
         value: Ga-lib/mini-code-agent
+      - key: DEMO_REPO
+        value: Ga-lib/mini-code-agent
+      - key: DEMO_DAILY_LIMIT
+        value: "40"

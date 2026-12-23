@@ -188,13 +188,13 @@ def call_gemini(contents, repo):
     return content
 
 
-def run_turn(message, repo, history=None):
+def run_turn(message, repo, history=None, max_rounds=MAX_TOOL_ROUNDS):
     workspace = Workspace(repo)
     past = clean_history(history)
     question = {"role": "user", "parts": [{"text": message[:MAX_MESSAGE]}]}
     contents = past + [question]
     steps, reply = [], ""
-    for _ in range(MAX_TOOL_ROUNDS):
+    for _ in range(max_rounds):
         # Replay the model's turn unchanged: it carries the thought signatures Gemini needs.
         content = {"role": "model", **call_gemini(contents, workspace.repo)}
         contents.append(content)
