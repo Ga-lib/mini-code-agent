@@ -57,11 +57,10 @@ A free service sleeps after 15 minutes without traffic, so the first request can
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env          # then fill in the values
+pip install python-dotenv          # needed for --env-file
+cp .env.example .env               # then fill in your values
 uvicorn main:app --env-file .env --reload
 ```
-
-`--env-file` needs `pip install python-dotenv`.
 
 ## Tests
 
