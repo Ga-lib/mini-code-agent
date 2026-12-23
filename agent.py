@@ -6,6 +6,8 @@ which only runs after a person approves the diff.
 import difflib
 import logging
 import os
+import re
+import time
 
 import requests
 
@@ -18,6 +20,7 @@ GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/models"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 MAX_TOOL_ROUNDS = 10
 MAX_MESSAGE = 8000
+MAX_WAIT_SECONDS = 40
 
 SYSTEM = (
     "You are CodePilot, a careful coding assistant working on one GitHub repository: {repo}. "
@@ -157,7 +160,21 @@ def clean_history(history):
     return cleaned
 
 
-def call_gemini(contents, repo):
+def quota_wait(response):
+    """Seconds until a per-minute limit is over, or None when waiting would not help."""
+    try:
+        details = response.json()["error"]["details"]
+    except (ValueError, KeyError, TypeError):
+        details = []
+    quotas = [v.get("quotaId", "") for d in details for v in d.get("violations", [])]
+    logger.warning("Gemini quota reached: %s", ", ".join(quotas) or "unknown")
+    delay = next((re.fullmatch(r"([\d.]+)s", d["retryDelay"]) for d in details if d.get("retryDelay")), None)
+    if not delay or any("PerDay" in quota for quota in quotas) or float(delay[1]) > MAX_WAIT_SECONDS:
+        return None
+    return float(delay[1]) + 1
+
+
+def call_gemini(contents, repo, can_wait=True):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         raise SetupError("GEMINI_API_KEY is not configured on the server.")
@@ -177,6 +194,10 @@ def call_gemini(contents, repo):
     if response.status_code != 200:
         logger.warning("Gemini returned %s", response.status_code)
         if response.status_code == 429:
+            wait = quota_wait(response)
+            if can_wait and wait:
+                time.sleep(wait)
+                return call_gemini(contents, repo, can_wait=False)
             raise UpstreamError("The free Gemini quota is used up for now. Try again later.")
         if response.status_code in (401, 403):
             raise SetupError("Gemini rejected the server's GEMINI_API_KEY.")

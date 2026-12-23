@@ -146,3 +146,21 @@ def test_history_keeps_only_plain_text_and_starts_with_the_user():
                {"role": "user", "parts": "junk"}, {"role": "system", "parts": []}, text("user", "hello")]
     assert agent.clean_history(history) == [text("user", "hello")]
     assert agent.clean_history(None) == []
+
+
+def quota_error(quota, delay):
+    return FakeResponse({"error": {"details": [
+        {"violations": [{"quotaId": quota}]}, {"retryDelay": delay}]}}, 429)
+
+
+@pytest.mark.parametrize("quota,delay,waits", [
+    ("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "12.5s", [13.5]),
+    ("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "55s", []),
+    ("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "12s", [])])
+def test_only_a_short_quota_wait_is_retried_once(monkeypatch, quota, delay, waits):
+    slept, sent = [], []
+    monkeypatch.setattr(agent.time, "sleep", slept.append)
+    monkeypatch.setattr(agent.requests, "post", lambda *a, **k: sent.append(1) or quota_error(quota, delay))
+    with pytest.raises(agent.UpstreamError, match="quota"):
+        agent.call_gemini([], REPO)
+    assert slept == waits and len(sent) == 1 + len(waits)
