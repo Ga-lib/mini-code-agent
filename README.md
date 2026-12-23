@@ -76,3 +76,7 @@ Tests use fake Gemini and GitHub servers, so they need no keys. CI also audits d
 - Text files up to 120 KB.
 - Files cannot be deleted or renamed.
 - Free Gemini quota is limited, and Google may use free-tier content to improve its products. Do not use it with confidential code.
+
+## License
+
+[MIT](LICENSE)
