@@ -53,6 +53,7 @@ To protect the free Gemini quota, each visitor gets 6 requests a day and everyon
 | `DEMO_REPO` | no | The repository for the demo. It must be public and in `ALLOWED_REPOS`. |
 | `DEMO_DAILY_LIMIT` | no | Demo requests per day for everyone. Default `0`, which turns the demo off. |
 | `GEMINI_MODEL` | no | Default `gemini-3.5-flash-lite` |
+| `GEMINI_BACKUP_MODEL` | no | Default `gemini-3.1-flash-lite`. Used when the free quota of the first model is used up. |
 | `GEMINI_THINKING_LEVEL` | no | Default `low`. Set it to an empty value for models without thinking levels. |
 
 ## Deploy on Render (free)

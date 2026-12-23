@@ -162,5 +162,25 @@ def test_only_a_short_quota_wait_is_retried_once(monkeypatch, quota, delay, wait
     monkeypatch.setattr(agent.time, "sleep", slept.append)
     monkeypatch.setattr(agent.requests, "post", lambda *a, **k: sent.append(1) or quota_error(quota, delay))
     with pytest.raises(agent.UpstreamError, match="quota"):
-        agent.call_gemini([], REPO)
+        agent.call_gemini([], REPO, "m")
     assert slept == waits and len(sent) == 1 + len(waits)
+
+
+@pytest.mark.parametrize("backup,models", [(None, ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]),
+                                           ("", ["gemini-3.5-flash-lite"])])
+def test_a_second_model_takes_over_when_the_daily_quota_is_used_up(monkeypatch, backup, models):
+    used = []
+
+    def post(url, **kwargs):
+        used.append(url.rsplit("/", 1)[1].split(":")[0])
+        if len(used) == 1:
+            return quota_error("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "5s")
+        return FakeResponse({"candidates": [{"content": {"parts": [{"text": "Hello"}]}}]})
+    monkeypatch.setattr(requests, "post", post)
+    if backup is not None:
+        monkeypatch.setenv("GEMINI_BACKUP_MODEL", backup)
+        with pytest.raises(agent.QuotaError):
+            agent.run_turn("hi", REPO)
+    else:
+        assert agent.run_turn("hi", REPO)["reply"] == "Hello"
+    assert used == models

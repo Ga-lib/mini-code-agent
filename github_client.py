@@ -33,6 +33,10 @@ class UpstreamError(AgentError):
     status = 502
 
 
+class QuotaError(UpstreamError):
+    """The free Gemini quota of one model is used up."""
+
+
 class SetupError(AgentError):
     status = 503
 

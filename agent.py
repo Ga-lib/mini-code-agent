@@ -12,12 +12,13 @@ import time
 import requests
 
 import github_client as github
-from github_client import AgentError, SetupError, UpstreamError
+from github_client import AgentError, QuotaError, SetupError, UpstreamError
 
 logger = logging.getLogger("codepilot.agent")
 
 GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/models"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+BACKUP_MODEL = "gemini-3.1-flash-lite"
 MAX_TOOL_ROUNDS = 10
 MAX_MESSAGE = 8000
 MAX_WAIT_SECONDS = 40
@@ -174,7 +175,7 @@ def quota_wait(response):
     return float(delay[1]) + 1
 
 
-def call_gemini(contents, repo, can_wait=True):
+def call_gemini(contents, repo, model, can_wait=True):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         raise SetupError("GEMINI_API_KEY is not configured on the server.")
@@ -183,7 +184,6 @@ def call_gemini(contents, repo, can_wait=True):
     thinking = os.getenv("GEMINI_THINKING_LEVEL", "low")
     if thinking:
         payload["generationConfig"] = {"thinkingConfig": {"thinkingLevel": thinking}}
-    model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL)
     try:
         # The key goes in a header. In the URL it would leak into logs and error messages.
         response = requests.post(f"{GEMINI_API}/{model}:generateContent", json=payload,
@@ -197,8 +197,8 @@ def call_gemini(contents, repo, can_wait=True):
             wait = quota_wait(response)
             if can_wait and wait:
                 time.sleep(wait)
-                return call_gemini(contents, repo, can_wait=False)
-            raise UpstreamError("The free Gemini quota is used up for now. Try again later.")
+                return call_gemini(contents, repo, model, can_wait=False)
+            raise QuotaError("The free Gemini quota is used up for now. Try again later.")
         if response.status_code in (401, 403):
             raise SetupError("Gemini rejected the server's GEMINI_API_KEY.")
         raise UpstreamError(f"Gemini returned an error ({response.status_code}).")
@@ -210,6 +210,19 @@ def call_gemini(contents, repo, can_wait=True):
 
 
 def run_turn(message, repo, history=None, max_rounds=MAX_TOOL_ROUNDS):
+    """Run one request. Every Gemini model has its own free quota, so a second model is the backup."""
+    model = os.getenv("GEMINI_MODEL", DEFAULT_MODEL)
+    try:
+        return _run_turn(message, repo, history, max_rounds, model)
+    except QuotaError:
+        backup = os.getenv("GEMINI_BACKUP_MODEL", BACKUP_MODEL)
+        if not backup or backup == model:
+            raise
+        # Start over: one model cannot continue from the thought signatures of another.
+        return _run_turn(message, repo, history, max_rounds, backup)
+
+
+def _run_turn(message, repo, history, max_rounds, model):
     workspace = Workspace(repo)
     past = clean_history(history)
     question = {"role": "user", "parts": [{"text": message[:MAX_MESSAGE]}]}
@@ -217,7 +230,7 @@ def run_turn(message, repo, history=None, max_rounds=MAX_TOOL_ROUNDS):
     steps, reply = [], ""
     for _ in range(max_rounds):
         # Replay the model's turn unchanged: it carries the thought signatures Gemini needs.
-        content = {"role": "model", **call_gemini(contents, workspace.repo)}
+        content = {"role": "model", **call_gemini(contents, workspace.repo, model)}
         contents.append(content)
         calls = [p["functionCall"] for p in content["parts"] if "functionCall" in p]
         if not calls:
