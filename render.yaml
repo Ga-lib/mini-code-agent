@@ -4,6 +4,7 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /health
+    autoDeployTrigger: checksPass
     envVars:
       - key: APP_PASSWORD
         sync: false

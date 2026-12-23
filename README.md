@@ -1,35 +1,76 @@
-# CodePilot — GitHub-native coding agent
+# CodePilot
 
-A small, permissioned coding agent that works against GitHub repositories through the GitHub REST API. It runs remotely; no local checkout or terminal is required.
+[![CodePilot checks](https://github.com/Ga-lib/mini-code-agent/actions/workflows/checks.yml/badge.svg)](https://github.com/Ga-lib/mini-code-agent/actions/workflows/checks.yml)
 
-## Features
-- Lists repository files and reads text files.
-- Uses Gemini function calling to inspect a task and prepare a proposed file replacement.
-- Shows the proposed content for review. A human must click Approve and commit before any write occurs.
-- No shell execution, arbitrary network access, automatic deletion, or unreviewed commits.
-- agent.py is the compact agent core (under 400 lines).
+A small coding agent for GitHub repositories. It reads the code, proposes edits as a diff, and saves nothing until a person approves.
 
-## Stack
-FastAPI, Python, Gemini API, GitHub REST API, Docker, Render free web service.
+![CodePilot showing a conversation next to a two-file diff](docs/screenshot.png)
 
-## Deploy on Render (free prototype)
-1. Open Render and create a Web Service from this repository. Select the Docker runtime and Free instance.
-2. Set secrets: APP_PASSWORD, GEMINI_API_KEY, GITHUB_TOKEN.
-3. Set ALLOWED_REPOS to the comma-separated repositories you want this agent to access.
-4. Use a fine-grained GitHub token restricted to only those repositories with Contents read/write permission.
-5. Keep Gemini billing disabled; use only the account's free API quota. If the free quota is unavailable or exhausted, requests should fail rather than fall back to paid usage.
+## How it works
 
-The included render.yaml documents the service and required environment variables. Free Render services sleep after 15 minutes idle and cold-start on the next request.
+1. You sign in with the app password and describe a task.
+2. Gemini uses five tools: `list_files`, `find_files`, `read_file`, `replace_text` and `write_file`. The last two only create proposals.
+3. You see the complete diff and choose which files to keep.
+4. The approved files are saved as **one commit**, either in a new pull request (default) or on the default branch.
 
-## Security
-- Never commit API keys or GitHub tokens.
-- Set a strong, unique APP_PASSWORD; the UI sends it in a request header and does not save it.
-- Restrict ALLOWED_REPOS and GitHub token scope.
-- Review every diff. Treat model-generated edits as untrusted.
-- Public repositories can be read without a token, but writes still require your scoped token and explicit approval.
+| File | Purpose |
+| --- | --- |
+| `agent.py` | The Gemini tool loop and proposals. CI keeps it under 400 lines. |
+| `github_client.py` | GitHub REST calls, repository allowlist, path rules, atomic commits |
+| `security.py` | Password check and failed-attempt limit |
+| `main.py` | FastAPI routes, response headers, request size limit |
+| `static/` | Interface in plain HTML, CSS and JavaScript |
+
+## Safety rules
+
+- The model has no shell, no network access and no way to write to GitHub.
+- Each request is tied to one repository, which must be in `ALLOWED_REPOS`.
+- A save is refused if the file changed on GitHub after the diff was made. Branches are never force-pushed.
+- Files that usually hold credentials (`.env`, `*.pem`, `id_rsa` and similar) are never opened or sent to Gemini.
+- GitHub Actions files can be read but not edited.
+- Eight wrong passwords from one address block it for five minutes.
+- API keys are sent in headers, so they cannot appear in error messages or logged URLs.
+
+Text inside a repository can still try to mislead the model. Read every diff before you approve it.
+
+## Settings
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `APP_PASSWORD` | yes | Long and unique. Without it the API stays locked. |
+| `GEMINI_API_KEY` | yes | From Google AI Studio. Keep billing off to stay on the free tier. |
+| `GITHUB_TOKEN` | yes | Fine-grained token for the allowed repositories only: **Contents** read/write and **Pull requests** read/write |
+| `ALLOWED_REPOS` | yes | Comma-separated `owner/repository` names |
+| `GEMINI_MODEL` | no | Default `gemini-3.5-flash-lite` |
+| `GEMINI_THINKING_LEVEL` | no | Default `low`. Set it to an empty value for models without thinking levels. |
+
+## Deploy on Render (free)
+
+`render.yaml` describes a free Docker web service. In Render choose **New → Blueprint**, select this repository, and enter the three secrets when asked. Later deploys wait for the GitHub checks to pass.
+
+A free service sleeps after 15 minutes without traffic, so the first request can take about a minute. `GET /health` shows `"configured": true` once the three secrets are set.
+
+## Run locally
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env          # then fill in the values
+uvicorn main:app --env-file .env --reload
+```
+
+`--env-file` needs `pip install python-dotenv`.
 
 ## Tests
-pytest -q checks path validation and repository allowlisting. GitHub Actions runs tests on pushes and pull requests.
 
-## Status
-Code scaffold pushed. Live use requires hosting secrets and a Render deployment. No live URL is claimed until verified.
+```bash
+ruff check . && pytest --cov=.
+```
+
+Tests use fake Gemini and GitHub servers, so they need no keys. CI also audits dependencies, builds the Docker image, and checks that the container runs as a non-root user and stays locked without a password.
+
+## Limits
+
+- Text files up to 120 KB.
+- Files cannot be deleted or renamed.
+- Free Gemini quota is limited, and Google may use free-tier content to improve its products. Do not use it with confidential code.
