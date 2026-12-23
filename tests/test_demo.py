@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 import demo
 import main
+from github_client import QuotaError
 
 client = TestClient(main.app)
 
@@ -51,3 +52,14 @@ def test_each_visitor_and_the_whole_day_have_a_limit(turns, monkeypatch):
 
 def test_long_messages_are_refused(turns):
     assert ask(message="x" * 501).status_code == 422
+
+
+def test_a_marked_example_is_shown_when_the_quota_is_used_up(turns, monkeypatch):
+    def no_quota(*args):
+        raise QuotaError("used up")
+    monkeypatch.setattr(main, "run_turn", no_quota)
+    data = ask().json()
+    assert "saved example" in data["reply"] and data["history"] == []
+    proposal = data["proposals"][0]
+    added = [line for line in proposal["diff"].split("\n")[2:] if line.startswith("+")]
+    assert len(added) == proposal["additions"]

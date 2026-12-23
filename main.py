@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 import demo
 from agent import DEFAULT_MODEL, MAX_MESSAGE, run_turn
-from github_client import MAX_FILE_BYTES, AgentError, allowed_repos, apply_edits
+from github_client import MAX_FILE_BYTES, AgentError, QuotaError, allowed_repos, apply_edits
 from security import client_id, require_password
 
 logging.basicConfig(level=logging.INFO)
@@ -115,7 +115,10 @@ def demo_chat(body: DemoTurn, request: Request):
         raise HTTPException(404, "The demo is not available.")
     if problem := demo.counter.refuse(client_id(request)):
         raise HTTPException(429, problem)
-    return run_turn(body.message, repo, body.history, DEMO_ROUNDS)
+    try:
+        return run_turn(body.message, repo, body.history, DEMO_ROUNDS)
+    except QuotaError:
+        return demo.saved_example()
 
 
 @app.api_route("/", methods=["GET", "HEAD"])

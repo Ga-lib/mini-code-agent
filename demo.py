@@ -1,7 +1,9 @@
 """Daily limits for the public demo, so visitors cannot use up the free Gemini quota."""
+import json
 import os
 import threading
 import time
+from pathlib import Path
 
 PER_VISITOR = 6
 
@@ -41,3 +43,11 @@ class DailyCounter:
 
 
 counter = DailyCounter()
+
+
+def saved_example():
+    """An earlier answer, shown when the free quota of every model is used up."""
+    example = json.loads((Path(__file__).parent / "demo_example.json").read_text())
+    return {**example, "history": [], "reply": (
+        "The free Gemini quota is used up for today, so I cannot answer this now. "
+        "Here is a saved example instead. The request was: “Add a /version endpoint to the API.”")}

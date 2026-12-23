@@ -40,7 +40,7 @@ Text inside a repository can still try to mislead the model. Read every diff bef
 
 Visitors can try CodePilot without a password. They ask about one public repository and see the proposed diff. The demo has no route that saves, so nothing they do can reach GitHub.
 
-To protect the free Gemini quota, each visitor gets 6 requests a day and everyone together gets `DEMO_DAILY_LIMIT`. The counts are kept in memory, so they start again when the server restarts or wakes up.
+To protect the free Gemini quota, each visitor gets 6 requests a day and everyone together gets `DEMO_DAILY_LIMIT`. The counts are kept in memory, so they start again when the server restarts or wakes up. When the quota is used up anyway, visitors see a saved example that is marked as one.
 
 ## Settings
 
