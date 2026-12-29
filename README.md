@@ -28,6 +28,10 @@ A small coding agent for GitHub repositories. It reads the code, proposes edits 
 
 Paste an issue link from an allowed repository, for example `https://github.com/owner/repo/issues/12`. You can add a short note after the link. CodePilot reads the title, description and first comments, finds the files and proposes a diff. After you approve it, it opens a pull request that says `Closes #12`. An issue fix is never committed straight to the default branch.
 
+![An issue link on the left and the proposed fix with a test on the right](docs/issue-fix.png)
+
+The screenshot is a real run on the live demo, for [issue #2](https://github.com/Ga-lib/mini-code-agent/issues/2). With the proposed change applied, the full test suite passed.
+
 Anyone can write an issue, so its text is treated as untrusted:
 
 - It is passed to the model as marked data, with an instruction not to follow orders in it.

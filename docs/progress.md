@@ -12,4 +12,7 @@
 Waiting for: the `codepilot-testbed` repository and the token update.
 - [ ] 5 issues tried in a test repository
 - [ ] One issue turned into a pull request on the live app
-- [ ] README result and screenshot
+- [x] README screenshot, from a live run on issue #2
+- [ ] README result of the 5 issues
+
+Live runs on issue #2: the first ran out of steps, the second (after adding the file list) gave a correct fix.
