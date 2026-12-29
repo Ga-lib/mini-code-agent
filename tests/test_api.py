@@ -64,7 +64,7 @@ def test_apply_defaults_to_a_pull_request_and_maps_errors(monkeypatch):
     monkeypatch.setattr(main, "apply_edits", lambda *args: seen.append(args) or {"status": "pull_request"})
     body = {"repo": REPO, "files": [FILE], "message": "m"}
     assert client.post("/api/apply", headers=AUTH, json=body).status_code == 200
-    assert seen == [(REPO, [FILE], "m", "pull_request")]
+    assert seen == [(REPO, [FILE], "m", "pull_request", None)]
 
     def conflict(*args):
         raise ConflictError("Changed")

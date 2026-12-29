@@ -83,3 +83,7 @@ legend { font-size: .875rem; color: var(--soft); padding: 0; }
   .bar-tools select { flex: 1 1 200px; }
   .bar-tools label { display: none; }
 }
+.issue { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 8px 0; overflow-wrap: anywhere; }
+.issue summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--soft); }
+.issue-text { white-space: pre-wrap; max-height: 40vh; overflow-y: auto; }
+.warning { color: var(--focus); padding: 0 12px; }

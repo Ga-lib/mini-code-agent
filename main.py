@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 import demo
 from agent import DEFAULT_MODEL, MAX_MESSAGE, run_turn
-from github_client import MAX_FILE_BYTES, AgentError, QuotaError, allowed_repos, apply_edits
+from github_client import MAX_FILE_BYTES, AgentError, QuotaError, allowed_repos, apply_edits, issue_link
 from security import client_id, require_password
 
 logging.basicConfig(level=logging.INFO)
@@ -55,6 +55,7 @@ class Approval(BaseModel):
     files: list[ApprovedFile] = Field(min_length=1, max_length=20)
     message: str = Field(default="", max_length=500)
     mode: Literal["pull_request", "commit"] = "pull_request"
+    issue: int | None = Field(default=None, ge=1, le=999_999_999)
 
 
 @app.middleware("http")
@@ -88,12 +89,14 @@ def config():
 
 @app.post("/api/chat", dependencies=[Depends(require_password)])
 def chat(body: Turn):
-    return run_turn(body.message, body.repo, body.history)
+    link = issue_link(body.message)
+    # An issue link names its own repository. It must still be in ALLOWED_REPOS.
+    return run_turn(body.message, link[0] if link else body.repo, body.history)
 
 
 @app.post("/api/apply", dependencies=[Depends(require_password)])
 def apply(body: Approval):
-    return apply_edits(body.repo, [f.model_dump() for f in body.files], body.message, body.mode)
+    return apply_edits(body.repo, [f.model_dump() for f in body.files], body.message, body.mode, body.issue)
 
 
 def demo_repo():
@@ -113,6 +116,9 @@ def demo_chat(body: DemoTurn, request: Request):
     repo = demo_repo()
     if not repo:
         raise HTTPException(404, "The demo is not available.")
+    link = issue_link(body.message)
+    if link and link[0].lower() != repo.lower():
+        raise HTTPException(400, f"The demo can only read issues of {repo}.")
     if problem := demo.counter.refuse(client_id(request)):
         raise HTTPException(429, problem)
     try:

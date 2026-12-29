@@ -50,7 +50,7 @@
       </div>
       <form id="ask">
         <label for="prompt">What should change?</label>
-        <textarea id="prompt" rows="3" maxlength="7900" placeholder="Read the API and add validation for empty names"></textarea>
+        <textarea id="prompt" rows="3" maxlength="7900" placeholder="Describe a change, or paste an issue link"></textarea>
         <div class="row end"><span class="fine">Enter to send, Shift+Enter for a new line</span><button type="submit" id="send">Send</button></div>
       </form>
     </section>
@@ -60,6 +60,7 @@
         <h2 id="review-title">Proposed changes</h2>
         <span id="count" class="fine"></span>
       </div>
+      <div id="issue" class="issue" hidden></div>
       <p id="empty" class="empty">No changes yet. When CodePilot proposes an edit, the full diff appears here.</p>
       <div id="files"></div>
       <p id="demo-note" class="empty" hidden>In the full version you approve this diff, and CodePilot opens a pull request. The demo stops here.</p>

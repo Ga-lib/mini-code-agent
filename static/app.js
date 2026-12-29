@@ -1,11 +1,12 @@
 const $ = (id) => document.getElementById(id);
-const START_TEXT = 'Pick a repository and describe a task. I will read the files first, then show you a diff.';
+const START_TEXT = 'Pick a repository and describe a task, or paste a GitHub issue link. I will read the files first, then show you a diff.';
 
 const DEMO_TEXT = 'Ask about this repository or describe a change. I will read the files first, then show you a diff. Pick an idea below or write your own.';
 
 let password = '';
 let history = [];
 let proposals = [];
+let issue = null;
 let busy = false;
 let demo = false;
 
@@ -154,7 +155,8 @@ $('ask').addEventListener('submit', async (event) => {
     history = data.history;
     showSteps(data.steps);
     say(data.reply);
-    setProposals(data.proposals);
+    if (data.issue && !demo) $('repo').value = data.issue.repo;
+    setProposals(data.proposals, data.issue);
   } catch (error) {
     waiting.remove();
     say(error.message, 'error');
@@ -205,14 +207,38 @@ function renderFile(proposal, index) {
   const diff = renderDiff(proposal.diff);
   diff.setAttribute('aria-label', `Diff for ${proposal.path}`);
   card.append(diff);
+  if (proposal.warning) card.insertBefore(element('p', 'warning', proposal.warning), diff);
   return card;
 }
 
 const selected = () => [...document.querySelectorAll('#files input:checked')].map((box) => proposals[box.dataset.index]);
 const mode = () => document.querySelector('input[name="mode"]:checked').value;
 
-function setProposals(next) {
+function renderIssue() {
+  const box = $('issue');
+  box.hidden = !issue;
+  box.replaceChildren();
+  // A fix for an issue always goes through a pull request.
+  const commit = document.querySelector('input[name="mode"][value="commit"]');
+  commit.disabled = Boolean(issue);
+  if (issue) document.querySelector('input[name="mode"][value="pull_request"]').checked = true;
+  if (!issue) return;
+  const link = element('a', '', `#${issue.number} ${issue.title}`);
+  link.href = issue.url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  const text = [issue.body, ...issue.comments.map((c) => `${c.author}: ${c.body}`)].join('\n\n');
+  const details = element('details');
+  details.append(element('summary', '', 'What the issue says (not checked, anyone can write it)'),
+    element('p', 'issue-text', text || 'No description.'));
+  box.append(link, details);
+  if (issue.truncated) box.append(element('p', 'fine', 'The issue is long, so only the first part was read.'));
+}
+
+function setProposals(next, nextIssue = null) {
   proposals = next;
+  issue = nextIssue;
+  renderIssue();
   $('files').replaceChildren(...next.map(renderFile));
   $('empty').hidden = next.length > 0;
   $('approve').hidden = demo || !next.length;
@@ -241,7 +267,7 @@ $('approve').addEventListener('submit', async (event) => {
   setBusy(true);
   setStatus('review-status', 'Saving to GitHub…');
   try {
-    const result = await api('/api/apply', { repo, files, message: $('message').value, mode: mode() });
+    const result = await api('/api/apply', { repo, files, message: $('message').value, mode: mode(), issue: issue?.number });
     setProposals([]);
     setStatus('review-status', result.status === 'committed' ? 'Committed. ' : 'Pull request opened. ');
     const link = element('a', '', 'View on GitHub');

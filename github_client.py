@@ -14,6 +14,13 @@ API = "https://api.github.com"
 MAX_FILE_BYTES = 120_000
 MAX_LISTED = 300
 TIMEOUT = 20
+# Issue text is written by anyone on GitHub, so only a limited amount is read.
+MAX_ISSUE_BODY = 6000
+MAX_COMMENT = 1500
+MAX_COMMENTS = 20
+MAX_COMMENTS_TOTAL = 6000
+ISSUE_LINK = re.compile(
+    r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/([0-9]{1,9})/?(?:[?#]\S*)?(?:\s+(.*))?", re.S)
 
 # Files that usually hold credentials. They are never sent to the model.
 SECRET_FILE = re.compile(
@@ -133,6 +140,41 @@ def read_file(repo, path):
     return {"path": item["path"], "content": content, "sha": item["sha"]}
 
 
+def issue_link(message):
+    """(repo, number, note) when the message starts with an issue link, otherwise None."""
+    found = ISSUE_LINK.fullmatch((message or "").strip())
+    return (found[1], int(found[2]), (found[3] or "").strip()) if found else None
+
+
+def _issue(repo, number):
+    data = request("GET", f"/repos/{repo}/issues/{int(number)}")
+    if "pull_request" in data:
+        raise AgentError("This number is a pull request, not an issue.")
+    return data
+
+
+def read_issue(repo, number):
+    """Title, body and first comments of one issue in an allowed repository."""
+    repo = check_repo(repo)
+    data = _issue(repo, number)
+    body = data.get("body") or ""
+    truncated = len(body) > MAX_ISSUE_BODY or data.get("comments", 0) > MAX_COMMENTS
+    comments, room = [], MAX_COMMENTS_TOTAL
+    if data.get("comments"):
+        for item in request("GET", f"/repos/{repo}/issues/{int(number)}/comments",
+                            params={"per_page": MAX_COMMENTS}):
+            text = item.get("body") or ""
+            kept = text[:min(MAX_COMMENT, room)]
+            truncated = truncated or len(kept) < len(text)
+            room -= len(kept)
+            if kept:
+                comments.append({"author": (item.get("user") or {}).get("login", "unknown"),
+                                 "role": item.get("author_association", "NONE"), "body": kept})
+    return {"repo": repo, "number": int(number), "url": f"https://github.com/{repo}/issues/{int(number)}",
+            "title": (data.get("title") or "")[:300], "body": body[:MAX_ISSUE_BODY],
+            "comments": comments, "truncated": truncated}
+
+
 def _tree_entries(repo, head, files):
     """Check each file against the version that was reviewed and build one Git tree."""
     tree = request("GET", f"/repos/{repo}/git/trees/{head}", params={"recursive": "1"})
@@ -154,11 +196,15 @@ def _tree_entries(repo, head, files):
     return entries
 
 
-def apply_edits(repo, files, message, mode="pull_request"):
+def apply_edits(repo, files, message, mode="pull_request", issue=None):
     """Save the approved files as one commit, on a new branch with a pull request or directly."""
     repo = check_repo(repo)
     if not files:
         raise AgentError("Choose at least one file.")
+    if issue is not None:
+        if mode != "pull_request":
+            raise AgentError("A fix for an issue can only be saved as a pull request.")
+        _issue(repo, issue)
     message = " ".join(message.split())[:120] or f"Update {files[0]['path']}"[:120]
     base = request("GET", f"/repos/{repo}")["default_branch"]
     base_ref = quote(base, safe="/")
@@ -176,10 +222,11 @@ def apply_edits(repo, files, message, mode="pull_request"):
     branch = f"codepilot/{secrets.token_hex(4)}"
     request("POST", f"/repos/{repo}/git/refs", json={"ref": f"refs/heads/{branch}", "sha": commit["sha"]})
     paths = "\n".join(f"- `{e['path']}`" for e in entries)
+    link = "" if issue is None else f"Closes #{int(issue)}\n\n"
     try:
         pull = request("POST", f"/repos/{repo}/pulls", json={
             "title": message, "head": branch, "base": base,
-            "body": f"Changed files:\n{paths}\n\nReviewed and approved in CodePilot."})
+            "body": f"{link}Changed files:\n{paths}\n\nReviewed and approved in CodePilot."})
     except AgentError:
         try:
             request("DELETE", f"/repos/{repo}/git/refs/heads/{branch}")

@@ -24,6 +24,18 @@ A small coding agent for GitHub repositories. It reads the code, proposes edits 
 | `main.py` | FastAPI routes, response headers, request size limit |
 | `static/` | Interface in plain HTML, CSS and JavaScript |
 
+## Fix a GitHub issue
+
+Paste an issue link from an allowed repository, for example `https://github.com/owner/repo/issues/12`. You can add a short note after the link. CodePilot reads the title, description and first comments, finds the files and proposes a diff. After you approve it, it opens a pull request that says `Closes #12`. An issue fix is never committed straight to the default branch.
+
+Anyone can write an issue, so its text is treated as untrusted:
+
+- It is passed to the model as marked data, with an instruction not to follow orders in it.
+- It gives no new powers. The tools stay the same: no shell, no other repository, no `.env` files, no GitHub Actions edits, and nothing is saved without approval.
+- You can read the issue text next to the diff, and changes to build or deploy files carry a warning.
+
+The model can still be fooled into a bad edit, so read the diff. [A test](tests/test_issues.py) covers an issue that tries to give orders.
+
 ## Safety rules
 
 - The model has no shell, no network access and no way to write to GitHub.
@@ -38,7 +50,7 @@ Text inside a repository can still try to mislead the model. Read every diff bef
 
 ## Public demo
 
-Visitors can try CodePilot without a password. They ask about one public repository and see the proposed diff. The demo has no route that saves, so nothing they do can reach GitHub.
+Visitors can try CodePilot without a password. They ask about one public repository, or paste one of its issue links, and see the proposed diff. The demo has no route that saves, so nothing they do can reach GitHub.
 
 To protect the free Gemini quota, each visitor gets 6 requests a day and everyone together gets `DEMO_DAILY_LIMIT`. The counts are kept in memory, so they start again when the server restarts or wakes up. When the quota is used up anyway, visitors see a saved example that is marked as one.
 
@@ -48,7 +60,7 @@ To protect the free Gemini quota, each visitor gets 6 requests a day and everyon
 | --- | --- | --- |
 | `APP_PASSWORD` | yes | Long and unique. Without it the API stays locked. |
 | `GEMINI_API_KEY` | yes | From Google AI Studio. Keep billing off to stay on the free tier. |
-| `GITHUB_TOKEN` | yes | Fine-grained token for the allowed repositories only: **Contents** read/write and **Pull requests** read/write |
+| `GITHUB_TOKEN` | yes | Fine-grained token for the allowed repositories only: **Contents** read/write, **Pull requests** read/write and **Issues** read |
 | `ALLOWED_REPOS` | yes | Comma-separated `owner/repository` names |
 | `DEMO_REPO` | no | The repository for the demo. It must be public and in `ALLOWED_REPOS`. |
 | `DEMO_DAILY_LIMIT` | no | Demo requests per day for everyone. Default `0`, which turns the demo off. |
