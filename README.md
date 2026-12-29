@@ -32,6 +32,10 @@ Paste an issue link from an allowed repository, for example `https://github.com/
 
 The screenshot is a real run on the live demo, for [issue #2](https://github.com/Ga-lib/mini-code-agent/issues/2). With the proposed change applied, the full test suite passed.
 
+That issue became [pull request #3](https://github.com/Ga-lib/mini-code-agent/pull/3), opened from the live app.
+
+**Result on 5 small issues: 5 of 5 fixes were correct** (29 December 2026, default model, live app). The issues are in [codepilot-testbed](https://github.com/Ga-lib/codepilot-testbed/issues). Each fix was checked with a script written before the run, which failed on the original code. Each issue got one try, except issue 5, which was sent again after a temporary Gemini error (503). These are one-function bugs with clear descriptions, so expect a lower rate on real, larger issues.
+
 Anyone can write an issue, so its text is treated as untrusted:
 
 - It is passed to the model as marked data, with an instruction not to follow orders in it.
