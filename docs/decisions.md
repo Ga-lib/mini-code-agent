@@ -8,4 +8,5 @@
 - The real protection is in code, not in the prompt: the model's tools did not change.
 - Issue fixes can be saved as a pull request only. The description starts with `Closes #N`.
 - Changes to build and deploy files are warned about, not blocked, because some real fixes need them.
+- The model gets the file list with the issue. The first live try used all 6 demo rounds on searching for files.
 - Issue requests use the same demo counters as other requests.

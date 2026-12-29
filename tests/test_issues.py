@@ -22,7 +22,7 @@ class GitHub:
     """A repository with one issue. Records every request that is not a read."""
 
     def __init__(self, body="app.py prints one too few", comments=(), extra=None):
-        self.writes, self.reads = [], []
+        self.writes, self.reads, self.files = [], [], ["app.py"]
         self.issue = {"title": "Off by one", "body": body, "comments": len(comments), **(extra or {})}
         self.comments = [{"body": text, "user": {"login": "someone"}, "author_association": "NONE"}
                          for text in comments]
@@ -36,6 +36,7 @@ class GitHub:
         answers = {
             "/issues/7": self.issue, "/issues/7/comments": self.comments, "": {"default_branch": "main"},
             "/git/ref/heads/main": {"object": {"sha": "head"}}, "/git/commits/head": {"tree": {"sha": "root"}},
+            "/git/trees/HEAD": {"tree": [{"path": path, "type": "blob"} for path in self.files]},
             "/git/trees/head": {"tree": [{"path": "app.py", "sha": SHA, "mode": "100644", "type": "blob"}]},
         }
         return FakeResponse(answers[path]) if path in answers else FakeResponse({}, 404)
@@ -100,6 +101,17 @@ def test_issue_link_becomes_a_proposal_and_history_keeps_only_the_link(repositor
     assert "warning" not in result["proposals"][0]
     assert result["history"][0]["parts"][0]["text"] == LINK
     assert not server.writes
+
+
+def test_the_model_gets_the_file_list_so_it_need_not_search(repository, monkeypatch):
+    server = repository()
+    seen = model(monkeypatch, [{"text": "ok"}], [{"text": "ok"}])
+    agent.run_turn(LINK, REPO)
+    assert 'Files in the repository: ["app.py"]' in seen[0][0]["parts"][0]["text"]
+    server.files = [f"f{n}.py" for n in range(agent.MAX_TASK_FILES + 1)]
+    agent.run_turn(LINK, REPO)
+    task = seen[1][0]["parts"][0]["text"]
+    assert "not complete" in task and f"f{agent.MAX_TASK_FILES}.py" not in task
 
 
 def test_an_issue_that_gives_orders_stays_data_and_can_do_no_harm(repository, monkeypatch):
