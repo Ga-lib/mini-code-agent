@@ -132,4 +132,9 @@ def home():
     return FileResponse(STATIC / "index.html")
 
 
+@app.api_route("/favicon.ico", methods=["GET", "HEAD"])
+def favicon():
+    return FileResponse(STATIC / "icon.svg")
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

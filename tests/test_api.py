@@ -82,3 +82,9 @@ def test_apply_rejects_bad_input(change):
 def test_large_and_unsized_bodies_are_refused():
     assert client.post("/api/chat", headers=AUTH, content=b"x" * (main.MAX_BODY_BYTES + 1)).status_code == 413
     assert client.post("/api/chat", headers=AUTH, content=iter([b"x"])).status_code == 413
+
+
+def test_favicon():
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert "image/svg" in response.headers.get("content-type", "")
