@@ -13,6 +13,6 @@
 - [x] README screenshot, from a live run on issue #2
 - [x] README result of the 5 issues
 
-Next: review and merge pull request #3.
+Pull request #3 is merged. Nothing is open for this feature.
 
 Live runs on issue #2: the first ran out of steps, the second (after adding the file list) gave a correct fix.
